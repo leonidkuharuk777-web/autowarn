@@ -34,7 +34,7 @@ jobs:
             echo "DISK_BEFORE"
             df -hT /
             echo "UNITY_EDITOR_INSTALL"
-            UNITY_NON_INTERACTIVE=1 unity install 6000.3.30f1 --headless --timeout 240
+            UNITY_NON_INTERACTIVE=1 unity install 6000.3.30f1 --timeout 240
           } 2>&1 | tee reports/editor-install.log
 
       - name: Verify Editor files and installation
