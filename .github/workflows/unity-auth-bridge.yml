@@ -55,7 +55,10 @@ jobs:
               candidate = candidate.rstrip('.,);]')
               parsed = urlsplit(candidate)
               host = (parsed.hostname or "").lower()
-              if parsed.scheme == "https" and (host == "unity.com" or host.endswith(".unity.com") or host == "unity3d.com" or host.endswith(".unity3d.com")):
+              target = (parsed.path + "?" + parsed.query).lower()
+              auth_host = host in {"id.unity.com", "login.unity.com", "accounts.unity.com"} or host.endswith(".id.unity.com")
+              auth_path = any(word in target for word in ("oauth", "authorize", "login", "signin", "sign-in", "device", "auth"))
+              if parsed.scheme == "https" and auth_host and auth_path:
                   print(candidate)
                   break
           PY
