@@ -1,0 +1,96 @@
+name: Unity release network probe
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Probe independent network route and resolve official installer links
+        shell: bash
+        run: |
+          mkdir -p reports
+          python3 - <<'PY'
+          import re
+          import urllib.request
+          import urllib.error
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          out = []
+          def log(s):
+              print(s, flush=True)
+              out.append(s)
+
+          class Anchors(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.items = []
+                  self.current = None
+              def handle_starttag(self, tag, attrs):
+                  if tag == "a":
+                      attrs = dict(attrs)
+                      self.current = [attrs.get("href", ""), ""]
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current[1] += data
+              def handle_endtag(self, tag):
+                  if tag == "a" and self.current is not None:
+                      self.items.append(tuple(self.current))
+                      self.current = None
+
+          def request(url, method="HEAD"):
+              req = urllib.request.Request(url, method=method, headers={"User-Agent":"Unity-download-diagnostic/1.0"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      log(f"{method} {url} -> HTTP {r.status}; final={r.geturl()}; length={r.headers.get('Content-Length')}; type={r.headers.get('Content-Type')}")
+                      return r
+              except Exception as e:
+                  log(f"{method} {url} -> ERROR {type(e).__name__}: {e}")
+                  return None
+
+          targets = [
+              "https://api.github.com/",
+              "https://github.com/",
+              "https://unity.com/",
+              "https://download.unity3d.com/",
+              "https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorInstaller/Unity-6000.3.30f1.tar.xz",
+          ]
+          for u in targets:
+              request(u)
+
+          page = "https://unity.com/releases/editor/whats-new/6000.3.30f1"
+          r = request(page, "GET")
+          if r:
+              body = r.read().decode("utf-8", "replace")
+              Path("reports/release-page.html").write_text(body, encoding="utf-8")
+              parser = Anchors()
+              parser.feed(body)
+              seen = set()
+              for href, text in parser.items:
+                  label = " ".join(text.split())
+                  if "download.unity3d.com" in href or "Android Build Support" in label or label == "Linux":
+                      key = (href, label)
+                      if key not in seen:
+                          seen.add(key)
+                          log(f"RELEASE_LINK label={label!r} href={href}")
+              urls = sorted(set(re.findall(r'https?[^"\\s<>]+download\\.unity3d\\.com[^"\\s<>]+', body)))
+              for u in urls[:30]:
+                  log("CDN_URL " + u[:1000])
+
+          Path("reports/probe.txt").write_text("\n".join(out), encoding="utf-8")
+          PY
+      - name: Upload probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-network-probe
+          path: reports/probe.txt
+          retention-days: 1
