@@ -11,9 +11,9 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 4
     steps:
-      - name: Inspect runner resources and Unity release manifest
+      - name: Measure actual capacity and check Unity module metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -23,61 +23,47 @@ jobs:
             uname -a
             echo "-- CPU --"
             nproc
-            lscpu | grep -E '^(Model name|CPU\(s\)|Thread|Core|Socket):' || true
+            lscpu | grep -E '^(Model name|CPU\\(s\\)|Thread|Core|Socket):' || true
             echo "-- MEMORY --"
             free -h
-            echo "-- DISK BYTES --"
+            echo "-- DISK --"
+            df -hT /
             df -B1 --output=size,used,avail,target /
-            echo "-- DISK HUMAN --"
-            df -h /
-            echo "-- LARGE PREINSTALLED AREAS --"
-            for p in /usr/local /opt /usr/lib /usr/share; do
-              du -sh "$p" 2>/dev/null || true
-            done
             echo
             echo "=== UNITY RELEASE API ==="
           } | tee reports/capacity.txt
 
-          python3 - <<'PY' | tee -a reports/capacity.txt
-          import json, urllib.request
-          from urllib.error import HTTPError, URLError
-
-          headers = {"User-Agent": "Unity-capacity-diagnostic/1.0", "Accept": "application/json"}
-          api = "https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&version=6000.3.30f1&platform=LINUX&architecture=X86_64"
-          try:
-              req = urllib.request.Request(api, headers=headers)
-              with urllib.request.urlopen(req, timeout=30) as r:
-                  data = json.load(r)
-              print("API_STATUS=200")
-              print("RESULT_COUNT=", len(data.get("results", [])))
-              for rel in data.get("results", []):
-                  print("RELEASE=", rel.get("version"), "stream=", rel.get("stream"), "changeset=", rel.get("shortRevision"))
-                  for d in rel.get("downloads", []):
-                      print("DOWNLOAD=", json.dumps({k:d.get(k) for k in ("url","type","platform","architecture","downloadSize","installedSize")}, ensure_ascii=False))
-                      for m in d.get("modules") or []:
-                          print("MODULE=", json.dumps(m, ensure_ascii=False))
-          except Exception as e:
-              print("API_ERROR=", type(e).__name__, str(e))
-
-          urls = [
-              "https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorInstaller/Unity-6000.3.30f1.tar.xz",
-              "https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.tar.xz",
-              "https://download.unity3d.com/download_unity/2fdaaa454674/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.exe",
-              "https://download.unity3d.com/download_unity/2fdaaa454674/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.pkg",
-          ]
-          for url in urls:
-              try:
-                  req = urllib.request.Request(url, method="HEAD", headers=headers)
-                  with urllib.request.urlopen(req, timeout=20) as r:
-                      print("HEAD=", r.status, "bytes=", r.headers.get("Content-Length"), "type=", r.headers.get("Content-Type"), "url=", r.geturl())
-              except Exception as e:
-                  print("HEAD_ERROR=", type(e).__name__, str(e), "url=", url)
+          API='https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&version=6000.3.30f1&platform=LINUX&architecture=X86_64'
+          if curl -fsSL --connect-timeout 5 --max-time 12 -H 'Accept: application/json' "$API" -o reports/unity-release.json; then
+            python3 - <<'PY' | tee -a reports/capacity.txt
+          import json
+          d=json.load(open("reports/unity-release.json"))
+          print("API_RESULTS=",len(d.get("results",[])))
+          for rel in d.get("results",[]):
+              print("RELEASE=",rel.get("version"),"STREAM=",rel.get("stream"),"CHANGESET=",rel.get("shortRevision"))
+              for dl in rel.get("downloads",[]):
+                  for k in ("url","type","platform","architecture","downloadSize","installedSize"):
+                      print("  ",k,"=",dl.get(k))
+                  for module in (dl.get("modules") or []):
+                      print("  MODULE=",json.dumps(module,ensure_ascii=False))
           PY
+          else
+            echo "UNITY_API_REQUEST_FAILED" | tee -a reports/capacity.txt
+          fi
 
           {
             echo
+            echo "=== DIRECT URL HEAD CHECKS ==="
+            for URL in \
+              'https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorInstaller/Unity-6000.3.30f1.tar.xz' \
+              'https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.tar.xz' \
+              'https://download.unity3d.com/download_unity/2fdaaa454674/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.exe' \
+              'https://download.unity3d.com/download_unity/2fdaaa454674/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.pkg'; do
+              curl -sSIL --connect-timeout 5 --max-time 10 -o /dev/null -w 'HTTP=%{http_code} SIZE=%{size_download} URL=%{url_effective}\\n' "$URL" || true
+            done
+            echo
             echo "=== FINAL DISK ==="
-            df -h /
+            df -hT /
             df -B1 --output=size,used,avail,target /
           } | tee -a reports/capacity.txt
 
