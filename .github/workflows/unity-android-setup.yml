@@ -74,15 +74,26 @@ jobs:
             exit 1
           fi
 
-          printf '%s' "$URL" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/unity-auth-public.pem" -out "$RUNNER_TEMP/unity-auth-link.enc" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256
-          base64 -w0 "$RUNNER_TEMP/unity-auth-link.enc" > "$RUNNER_TEMP/unity-auth-link.enc.b64"
-          echo "Encrypted sign-in link created; raw URL is not written to logs."
+          OUT="$RUNNER_TEMP/unity-auth-link"
+          mkdir -p "$OUT"
+          KEY_HEX="$(openssl rand -hex 64)"
+          AES_KEY="${KEY_HEX:0:64}"
+          MAC_KEY="${KEY_HEX:64:64}"
+          IV_HEX="$(openssl rand -hex 16)"
+
+          printf '%s' "$URL" | openssl enc -aes-256-cbc -K "$AES_KEY" -iv "$IV_HEX" -nosalt -out "$OUT/ciphertext.bin"
+          printf '%s' "$KEY_HEX" | xxd -r -p > "$RUNNER_TEMP/unity-auth-key.raw"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/unity-auth-public.pem" -in "$RUNNER_TEMP/unity-auth-key.raw" -out "$OUT/wrapped-key.bin" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256
+          printf '%s' "$IV_HEX" > "$OUT/iv.hex"
+          { printf '%s' "$IV_HEX"; cat "$OUT/ciphertext.bin"; } | openssl dgst -sha256 -mac HMAC -macopt hexkey:"$MAC_KEY" -binary > "$OUT/hmac.bin"
+          rm -f "$RUNNER_TEMP/unity-auth-key.raw"
+          echo "Encrypted sign-in link created with RSA-wrapped AES key and HMAC; raw URL is not written to logs."
 
       - name: Upload encrypted sign-in link
         uses: actions/upload-artifact@v4
         with:
           name: unity-auth-link-encrypted
-          path: ${{ runner.temp }}/unity-auth-link.enc.b64
+          path: ${{ runner.temp }}/unity-auth-link/*
           if-no-files-found: error
           retention-days: 1
 
