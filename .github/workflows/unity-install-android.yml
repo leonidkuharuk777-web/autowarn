@@ -1,0 +1,66 @@
+name: Install Unity 6.3 LTS with Android Build Support
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Install official Unity CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --connect-timeout 10 --max-time 45 https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh -o /tmp/install-unity-cli.sh
+          bash /tmp/install-unity-cli.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/unity" --version
+
+      - name: Install Unity Editor and Android module without auto-accepting licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          export PATH="$HOME/.local/bin:$PATH"
+          {
+            echo "=== DISK BEFORE ==="
+            df -hT /
+            echo "=== INSTALL UNITY 6.3 LTS + ANDROID ==="
+            UNITY_NON_INTERACTIVE=1 unity install 6000.3.30f1 --module android --child-modules --timeout 900
+          } 2>&1 | tee reports/android-install.log
+
+      - name: Verify Unity Editor and Android modules
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p reports
+          {
+            echo "=== INSTALLED EDITORS ==="
+            unity editors --installed --long
+            echo "=== MODULES ==="
+            unity install-modules --editor-version 6000.3.30f1 --list
+            echo "=== EDITOR VERIFY ==="
+            unity editors verify 6000.3.30f1
+            echo "=== ANDROID FILES ==="
+            find "$HOME/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/AndroidPlayer" -maxdepth 3 -type f 2>/dev/null | head -100
+            echo "=== DISK AFTER ==="
+            df -hT /
+          } 2>&1 | tee reports/android-verify.log
+          exit 0
+
+      - name: Upload Android installation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-android-install-report
+          path: reports/
+          retention-days: 1
