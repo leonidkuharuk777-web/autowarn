@@ -59,24 +59,257 @@ jobs:
             df -hT /
           } 2>&1 | tee reports/editor-verify.log
 
-      - name: Package installed Editor for transfer
+      - name: Package Editor and split into transfer-sized pieces
         shell: bash
         run: |
           set -euo pipefail
           command -v zstd
           EDITOR_ROOT="$HOME/Unity/Hub/Editor/6000.3.30f1"
           test -x "$EDITOR_ROOT/Editor/Unity"
-          echo "Packaging verified Unity Editor..."
+          mkdir -p reports/chunks
           tar --use-compress-program='zstd -3 -T0' -cf reports/unity-editor-6000.3.30f1-linux.tar.zst -C "$HOME/Unity/Hub/Editor" "6000.3.30f1"
-          ls -lh reports/unity-editor-6000.3.30f1-linux.tar.zst
-          sha256sum reports/unity-editor-6000.3.30f1-linux.tar.zst | tee reports/unity-editor.sha256
+          sha256sum reports/unity-editor-6000.3.30f1-linux.tar.zst | tee reports/source.sha256
+          split -b 250M -d -a 2 reports/unity-editor-6000.3.30f1-linux.tar.zst reports/chunks/unity-editor-part-
+          for f in reports/chunks/unity-editor-part-*; do
+            printf '%s ' "$(basename "$f")"
+            stat -c '%s' "$f"
+          done | tee reports/chunks.txt
+          echo "CHUNK_COUNT=$(find reports/chunks -type f | wc -l)" | tee -a reports/chunks.txt
           df -hT /
 
-      - name: Upload verified Editor archive and reports
+      - name: Upload transfer manifest and verification reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unity-editor-6000.3.30f1-linux
-          path: reports/
+          name: unity-editor-transfer-manifest
+          path: |
+            reports/source.sha256
+            reports/chunks.txt
+            reports/editor-verify.log
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 00
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-00
+          path: reports/chunks/unity-editor-part-00
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-01
+          path: reports/chunks/unity-editor-part-01
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-02
+          path: reports/chunks/unity-editor-part-02
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-03
+          path: reports/chunks/unity-editor-part-03
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 04
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-04
+          path: reports/chunks/unity-editor-part-04
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 05
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-05
+          path: reports/chunks/unity-editor-part-05
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 06
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-06
+          path: reports/chunks/unity-editor-part-06
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 07
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-07
+          path: reports/chunks/unity-editor-part-07
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 08
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-08
+          path: reports/chunks/unity-editor-part-08
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 09
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-09
+          path: reports/chunks/unity-editor-part-09
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-10
+          path: reports/chunks/unity-editor-part-10
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 11
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-11
+          path: reports/chunks/unity-editor-part-11
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 12
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-12
+          path: reports/chunks/unity-editor-part-12
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 13
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-13
+          path: reports/chunks/unity-editor-part-13
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 14
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-14
+          path: reports/chunks/unity-editor-part-14
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 15
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-15
+          path: reports/chunks/unity-editor-part-15
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 16
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-16
+          path: reports/chunks/unity-editor-part-16
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 17
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-17
+          path: reports/chunks/unity-editor-part-17
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 18
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-18
+          path: reports/chunks/unity-editor-part-18
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 19
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-19
+          path: reports/chunks/unity-editor-part-19
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 20
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-20
+          path: reports/chunks/unity-editor-part-20
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 21
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-21
+          path: reports/chunks/unity-editor-part-21
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-22
+          path: reports/chunks/unity-editor-part-22
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Unity Editor chunk 23
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-part-23
+          path: reports/chunks/unity-editor-part-23
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload Editor installation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editor-install-log
+          path: reports/editor-install.log
           compression-level: 0
           retention-days: 1
