@@ -1,4 +1,4 @@
-name: Unity cloud capacity probe
+name: Unity cloud capacity and Android package probe
 
 on:
   push:
@@ -11,61 +11,58 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
-      - name: Measure actual capacity and check Unity module metadata
+      - name: Measure disk, inspect official Unity release and verify Android package
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p reports
-          {
-            echo "=== RUNNER ==="
-            uname -a
-            echo "-- CPU --"
-            nproc
-            lscpu | grep -E '^(Model name|CPU\\(s\\)|Thread|Core|Socket):' || true
-            echo "-- MEMORY --"
-            free -h
-            echo "-- DISK --"
-            df -hT /
-            df -B1 --output=size,used,avail,target /
-            echo
-            echo "=== UNITY RELEASE API ==="
-          } | tee reports/capacity.txt
+          echo "=== RUNNER ===" | tee reports/capacity.txt
+          df -hT / | tee -a reports/capacity.txt
+          df -B1 --output=size,used,avail,target / | tee -a reports/capacity.txt
+          free -h | tee -a reports/capacity.txt
+          nproc | tee -a reports/capacity.txt
 
           API='https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&version=6000.3.30f1&platform=LINUX&architecture=X86_64'
-          if curl -fsSL --connect-timeout 5 --max-time 12 -H 'Accept: application/json' "$API" -o reports/unity-release.json; then
-            python3 - <<'PY' | tee -a reports/capacity.txt
-          import json
-          d=json.load(open("reports/unity-release.json"))
-          print("API_RESULTS=",len(d.get("results",[])))
-          for rel in d.get("results",[]):
-              print("RELEASE=",rel.get("version"),"STREAM=",rel.get("stream"),"CHANGESET=",rel.get("shortRevision"))
-              for dl in rel.get("downloads",[]):
-                  for k in ("url","type","platform","architecture","downloadSize","installedSize"):
-                      print("  ",k,"=",dl.get(k))
-                  for module in (dl.get("modules") or []):
-                      print("  MODULE=",json.dumps(module,ensure_ascii=False))
-          PY
-          else
-            echo "UNITY_API_REQUEST_FAILED" | tee -a reports/capacity.txt
-          fi
+          curl -fsSL --connect-timeout 5 --max-time 15 -H 'Accept: application/json' "$API" -o reports/release.json
 
-          {
-            echo
-            echo "=== DIRECT URL HEAD CHECKS ==="
-            for URL in \
-              'https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorInstaller/Unity-6000.3.30f1.tar.xz' \
-              'https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.tar.xz' \
-              'https://download.unity3d.com/download_unity/2fdaaa454674/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.exe' \
-              'https://download.unity3d.com/download_unity/2fdaaa454674/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.pkg'; do
-              curl -sSIL --connect-timeout 5 --max-time 10 -o /dev/null -w 'HTTP=%{http_code} SIZE=%{size_download} URL=%{url_effective}\\n' "$URL" || true
-            done
-            echo
-            echo "=== FINAL DISK ==="
-            df -hT /
-            df -B1 --output=size,used,avail,target /
-          } | tee -a reports/capacity.txt
+          python3 - <<'PY' | tee -a reports/capacity.txt
+          import json, urllib.request
+          data=json.load(open("reports/release.json"))
+          def fmt(n): return f"{n/1e9:.3f} GB / {n/1024**3:.3f} GiB"
+          def total(node,key):
+              v=(node.get(key) or {}).get("value",0)
+              return v+sum(total(c,key) for c in node.get("subModules") or [])
+          def walk(node):
+              yield node
+              for c in node.get("subModules") or []: yield from walk(c)
+          rel=data["results"][0]
+          print("RELEASE",rel.get("version"),rel.get("stream"),rel.get("shortRevision"))
+          downloads=rel.get("downloads") or []
+          for dl in downloads:
+              print("EDITOR_DOWNLOAD",fmt(dl["downloadSize"]["value"]),"INSTALLED",fmt(dl["installedSize"]["value"]),"URL",dl.get("url"))
+              for m in dl.get("modules") or []:
+                  if m.get("id") in ("android","documentation"):
+                      print("MODULE",m.get("id"),"DOWNLOAD",fmt(total(m,"downloadSize")),"INSTALLED",fmt(total(m,"installedSize")),"URL",m.get("url"))
+                      if m.get("id")=="android":
+                          for leaf in list(walk(m))[1:]:
+                              print("ANDROID_CHILD",leaf.get("id"),"DOWNLOAD",fmt((leaf.get("downloadSize") or {}).get("value",0)),"INSTALLED",fmt((leaf.get("installedSize") or {}).get("value",0)),"URL",leaf.get("url"))
+                          android_url=m.get("url")
+                          print("ANDROID_URL",android_url)
+                          for method in ("HEAD","RANGE"):
+                              headers={"User-Agent":"Unity-Android-format-probe/1.0"}
+                              if method=="RANGE": headers["Range"]="bytes=0-31"
+                              req=urllib.request.Request(android_url,method="HEAD" if method=="HEAD" else "GET",headers=headers)
+                              try:
+                                  with urllib.request.urlopen(req,timeout=15) as r:
+                                      b=b"" if method=="HEAD" else r.read(32)
+                                      print("ANDROID_CHECK",method,"HTTP",r.status,"CONTENT_LENGTH",r.headers.get("Content-Length"),"CONTENT_RANGE",r.headers.get("Content-Range"),"CONTENT_TYPE",r.headers.get("Content-Type"),"FINAL_URL",r.geturl(),"FIRST32_HEX",b.hex(),"FIRST32_ASCII",repr(b))
+                              except Exception as e: print("ANDROID_CHECK_ERROR",method,type(e).__name__,str(e))
+          PY
+
+          echo "=== DISK AFTER ===" | tee -a reports/capacity.txt
+          df -hT / | tee -a reports/capacity.txt
 
       - name: Upload capacity report
         if: always()
