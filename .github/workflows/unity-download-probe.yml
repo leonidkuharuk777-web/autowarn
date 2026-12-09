@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - unity-editor-download-test
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,7 +21,6 @@ jobs:
           python3 - <<'PY'
           import re
           import urllib.request
-          import urllib.error
           from html.parser import HTMLParser
           from pathlib import Path
 
@@ -74,8 +74,8 @@ jobs:
               parser = Anchors()
               parser.feed(body)
               seen = set()
-              for href, text in parser.items:
-                  label = " ".join(text.split())
+              for href, label_text in parser.items:
+                  label = " ".join(label_text.split())
                   if "download.unity3d.com" in href or "Android Build Support" in label or label == "Linux":
                       key = (href, label)
                       if key not in seen:
@@ -85,7 +85,7 @@ jobs:
               for u in urls[:30]:
                   log("CDN_URL " + u[:1000])
 
-          Path("reports/probe.txt").write_text("\n".join(out), encoding="utf-8")
+          Path("reports/probe.txt").write_text("\\n".join(out), encoding="utf-8")
           PY
       - name: Upload probe report
         if: always()
