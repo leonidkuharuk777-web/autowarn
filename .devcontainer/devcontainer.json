@@ -6,6 +6,7 @@
     "storage": "32gb"
   },
   "postCreateCommand": "bash .devcontainer/install-unity-cli.sh",
+  "postStartCommand": "bash .devcontainer/auto-setup-unity.sh",
   "customizations": {
     "vscode": {
       "settings": {
