@@ -15,24 +15,17 @@ GitHub's current personal Free allowance is 15 GB-month of Codespaces storage an
 1. Open this repository on GitHub and switch to branch `unity-codespaces-persistent`.
 2. Open the repository's **Code** menu, choose **Codespaces**, then create a Codespace on this branch.
 3. Select the 2-core / 8 GB / 32 GB machine if GitHub offers the configured option.
-4. Wait for the post-create step to install the lightweight Unity CLI. It does not install the 18 GB Editor automatically.
+4. Wait for the post-create step to install the lightweight Unity CLI. The Codespace then runs the automatic setup helper. It cannot sign in or accept legal terms on your behalf.
 
 ## Sign in and install
 
 Open the Codespaces terminal.
 
-1. Run `unity auth login`. Complete sign-in on the official Unity page. Do not share passwords, one-time codes, or tokens.
-2. Run `unity auth status` and confirm that it reports a signed-in account.
-3. The Unity account holder must personally review Unity's current terms. If the license command displays a consent prompt, only that account holder should accept it.
-4. Run:
+1. The only unavoidable terminal step is `unity auth login`. Complete sign-in on the official Unity page. Do not share passwords, one-time codes, or tokens.
+2. The Unity account holder must personally activate/review the Personal license if Unity requires it: `unity license activate --personal`. Read and accept any displayed official terms only after reviewing them.
+3. Reopen/restart the Codespace. The configured `postStartCommand` will detect the signed-in account and automatically install Unity Editor 6000.3.30f1 and Android Build Support. It skips installation if its success marker and Editor are already present.
 
-```bash
-bash .devcontainer/setup-unity-android.sh
-```
-
-The script installs Unity Editor 6000.3.30f1 plus Android Build Support, SDK/NDK tools, OpenJDK, CMake, build tools, platform tools, command-line tools, and Android API 36. It intentionally does not install Android API 34, 35, or 37, nor unrelated build targets.
-
-If Unity's CLI stops because a license or SDK agreement needs an explicit confirmation flag, stop and have the account holder read the displayed official terms before deciding. Do not add acceptance flags blindly.
+The automatic installer selects the Android Build Support, SDK/NDK tools and OpenJDK modules. If Unity CLI requests additional legal consent or interactive confirmation, the setup stops rather than accepting terms automatically.
 
 ## Verify and use
 
