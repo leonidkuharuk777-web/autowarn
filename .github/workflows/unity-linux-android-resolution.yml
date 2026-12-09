@@ -1,0 +1,43 @@
+name: Unity Linux Android module resolution dry run
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Install CLI and resolve Linux editor plus Android module without downloading
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --connect-timeout 5 --max-time 30 https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh -o /tmp/install-unity-cli.sh
+          bash /tmp/install-unity-cli.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p reports
+          {
+            echo "=== UNITY CLI ==="
+            unity --version
+            echo "=== RELEASE ==="
+            unity releases --help
+            echo "=== MODULE CATALOG COMMAND ==="
+            unity modules --help
+            echo "=== LINUX ANDROID DRY RUN ==="
+            UNITY_NON_INTERACTIVE=1 unity install 6000.3.30f1 --headless --dry-run --module android --child-modules --timeout 90
+            echo "=== DISK ==="
+            df -hT /
+          } 2>&1 | tee reports/module-resolution.txt
+
+      - name: Upload module resolution report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-linux-android-resolution
+          path: reports/module-resolution.txt
+          retention-days: 1
