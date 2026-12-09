@@ -1,0 +1,62 @@
+name: Unity license CLI capability check
+
+on:
+  push:
+    branches:
+      - unity-license-activation-check
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install Unity CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --connect-timeout 10 --max-time 45 https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh -o /tmp/install-unity-cli.sh
+          bash /tmp/install-unity-cli.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Inspect sign-in and license commands without authenticating
+        shell: bash
+        run: |
+          set +e
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p reports
+          {
+            echo "=== UNITY CLI VERSION ==="
+            unity --version
+            echo
+            echo "=== AUTH HELP ==="
+            unity auth --help
+            echo
+            echo "=== AUTH LOGIN HELP ==="
+            unity auth login --help
+            echo
+            echo "=== LICENSE HELP ==="
+            unity license --help
+            echo
+            echo "=== LICENSE ACTIVATE HELP ==="
+            unity license activate --help
+            echo
+            echo "=== LICENSE STATUS HELP ==="
+            unity license status --help
+            echo
+            echo "=== LICENSE STATUS (NO LOGIN) ==="
+            unity license status
+            echo
+            echo "=== LICENSE LIST (NO LOGIN) ==="
+            unity license list
+          } 2>&1 | tee reports/license-cli-help.txt
+
+      - name: Upload command capability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-license-cli-capabilities
+          path: reports/license-cli-help.txt
+          retention-days: 1
