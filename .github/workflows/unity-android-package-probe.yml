@@ -1,0 +1,83 @@
+name: Unity Android package format probe
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Check release metadata, Android archive format and component sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          API='https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&version=6000.3.30f1&platform=LINUX&architecture=X86_64'
+          curl -fsSL --connect-timeout 5 --max-time 15 -H 'Accept: application/json' "$API" -o reports/release.json
+          python3 - <<'PY' | tee reports/android-probe.txt
+          import json, urllib.request, urllib.error
+          from urllib.parse import urlparse
+
+          data=json.load(open("reports/release.json"))
+          def fmt(n):
+              return f"{n/1e9:.3f} GB / {n/1024**3:.3f} GiB"
+          def total(node, key):
+              s=(node.get(key) or {}).get("value",0)
+              for c in node.get("subModules") or []:
+                  s+=total(c,key)
+              return s
+          def nodes(node):
+              yield node
+              for c in node.get("subModules") or []:
+                  yield from nodes(c)
+
+          rel=data["results"][0]
+          print("VERSION",rel.get("version"),"STREAM",rel.get("stream"),"CHANGESET",rel.get("shortRevision"))
+          selected=[]
+          for dl in rel.get("downloads",[]):
+              selected.append(("EDITOR",dl.get("url"),dl.get("downloadSize",{}).get("value",0),dl.get("installedSize",{}).get("value",0)))
+              for m in dl.get("modules") or []:
+                  if m.get("id") in ("android","documentation"):
+                      selected.append((m.get("name"),m.get("url"),total(m,"downloadSize"),total(m,"installedSize")))
+                      if m.get("id")=="android":
+                          for leaf in nodes(m):
+                              if leaf is not m:
+                                  selected.append(("  "+leaf.get("name"),leaf.get("url"),(leaf.get("downloadSize") or {}).get("value",0),(leaf.get("installedSize") or {}).get("value",0)))
+          for name,url,down,installed in selected:
+              print("COMPONENT",name,"DOWNLOAD",fmt(down),"INSTALLED",fmt(installed),"URL",url)
+
+          urls=[]
+          for name,url,_,_ in selected:
+              if url and (name=="EDITOR" or name=="Android Build Support" or "Android NDK" in name or "OpenJDK" in name):
+                  urls.append((name,url))
+          for name,url in urls:
+              req=urllib.request.Request(url,method="HEAD",headers={"User-Agent":"Unity-Android-format-probe/1.0"})
+              try:
+                  with urllib.request.urlopen(req,timeout=12) as r:
+                      print("HEAD",name,"HTTP",r.status,"LEN",r.headers.get("Content-Length"),"TYPE",r.headers.get("Content-Type"),"RANGE",r.headers.get("Accept-Ranges"),"FINAL",r.geturl())
+              except Exception as e:
+                  print("HEAD_ERROR",name,type(e).__name__,str(e),"URL",url)
+              if name=="Android Build Support":
+                  req=urllib.request.Request(url,headers={"User-Agent":"Unity-Android-format-probe/1.0","Range":"bytes=0-15"})
+                  try:
+                      with urllib.request.urlopen(req,timeout=12) as r:
+                          b=r.read(16)
+                          print("ANDROID_RANGE","HTTP",r.status,"CONTENT_RANGE",r.headers.get("Content-Range"),"TYPE",r.headers.get("Content-Type"),"FIRST16_HEX",b.hex(),"FIRST16_ASCII",repr(b),"FINAL",r.geturl())
+                  except Exception as e:
+                      print("ANDROID_RANGE_ERROR",type(e).__name__,str(e),"URL",url)
+          PY
+          echo "DISK_AFTER"
+          df -hT /
+      - name: Upload Android package probe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-android-package-probe
+          path: reports/android-probe.txt
+          retention-days: 1
