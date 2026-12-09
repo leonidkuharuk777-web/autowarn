@@ -27,11 +27,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/unity-extracted /tmp/unity-chunks
-          ZIP="$(find /tmp/unity-source -maxdepth 1 -type f -name '*.zip' -print -quit)"
-          test -n "$ZIP"
-          unzip -q "$ZIP" -d /tmp/unity-extracted
-          TAR="$(find /tmp/unity-extracted -type f -name 'unity-editor-6000.3.30f1-linux.tar.zst' -print -quit)"
+          mkdir -p /tmp/unity-chunks
+          TAR="$(find /tmp/unity-source -type f -name 'unity-editor-6000.3.30f1-linux.tar.zst' -print -quit)"
           test -n "$TAR"
           echo "SOURCE_ARCHIVE=$TAR"
           stat -c 'SOURCE_BYTES=%s' "$TAR"
