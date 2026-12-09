@@ -82,7 +82,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unity-auth-link-encrypted
-          path: \${{ runner.temp }}/unity-auth-link.enc.b64
+          path: ${{ runner.temp }}/unity-auth-link.enc.b64
           if-no-files-found: error
           retention-days: 1
 
