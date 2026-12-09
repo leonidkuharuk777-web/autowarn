@@ -1,0 +1,32 @@
+name: Unity CLI module resolver check
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Install official Unity CLI and inspect module resolver
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --connect-timeout 5 --max-time 30 https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh -o /tmp/unity-cli-install.sh
+          UNITY_CLI_CHANNEL=stable bash /tmp/unity-cli-install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "=== CLI VERSION ==="
+          unity --version
+          echo "=== INSTALL HELP ==="
+          unity install --help
+          echo "=== MODULE HELP ==="
+          unity install-modules --help
+          echo "=== RELEASE LIST OPTIONS ==="
+          unity editors --help
+          echo "=== DISK ==="
+          df -hT /
