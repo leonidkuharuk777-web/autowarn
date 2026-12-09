@@ -28,8 +28,8 @@ jobs:
             unity releases --help
             echo "=== MODULE CATALOG COMMAND ==="
             unity modules --help
-            echo "=== MODULE CATALOG FOR LINUX ==="
-            unity modules 6000.3.30f1 --json
+            echo "=== HUB MODULE IDS FROM RELEASE ==="
+            UNITY_NON_INTERACTIVE=1 unity install 6000.3.30f1 --list-modules
             echo "=== LINUX ANDROID DRY RUN (STANDARD EDITOR) ==="
             UNITY_NON_INTERACTIVE=1 unity install 6000.3.30f1 --dry-run --module android --child-modules --timeout 90
             echo "=== DISK ==="
