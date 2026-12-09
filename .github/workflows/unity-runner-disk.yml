@@ -1,0 +1,27 @@
+name: Unity runner disk check
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  disk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Print actual runner disk and memory
+        shell: bash
+        run: |
+          set -euxo pipefail
+          echo "=== DISK ==="
+          df -hT /
+          df -B1 --output=size,used,avail,target /
+          echo "=== MEMORY ==="
+          free -h
+          echo "=== CPU ==="
+          nproc
+          lscpu | grep -E '^(Model name|CPU\(s\)|Thread|Core|Socket):' || true
