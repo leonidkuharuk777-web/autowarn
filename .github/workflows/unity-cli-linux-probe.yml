@@ -1,0 +1,43 @@
+name: Unity CLI Linux module resolution check
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install official Unity CLI and inspect module commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          curl -fsSL --connect-timeout 5 --max-time 30 https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh -o /tmp/install-unity-cli.sh
+          UNITY_CLI_CHANNEL=beta bash /tmp/install-unity-cli.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          {
+            echo "=== UNITY CLI VERSION ==="
+            unity --version
+            echo "=== TOP LEVEL HELP ==="
+            unity --help
+            echo "=== INSTALL HELP ==="
+            unity install --help
+            echo "=== INSTALL MODULES HELP ==="
+            unity install-modules --help
+            echo "=== EDITOR RELEASE LIST FILTER ==="
+            unity editors --help
+          } 2>&1 | tee reports/unity-cli-help.txt
+
+      - name: Upload CLI report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-cli-linux-report
+          path: reports/unity-cli-help.txt
+          retention-days: 1
