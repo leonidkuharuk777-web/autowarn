@@ -1,0 +1,90 @@
+name: Unity cloud capacity probe
+
+on:
+  push:
+    branches:
+      - unity-editor-download-test
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Inspect runner resources and Unity release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          {
+            echo "=== RUNNER ==="
+            uname -a
+            echo "-- CPU --"
+            nproc
+            lscpu | grep -E '^(Model name|CPU\(s\)|Thread|Core|Socket):' || true
+            echo "-- MEMORY --"
+            free -h
+            echo "-- DISK BYTES --"
+            df -B1 --output=size,used,avail,target /
+            echo "-- DISK HUMAN --"
+            df -h /
+            echo "-- LARGE PREINSTALLED AREAS --"
+            for p in /usr/local /opt /usr/lib /usr/share; do
+              du -sh "$p" 2>/dev/null || true
+            done
+            echo
+            echo "=== UNITY RELEASE API ==="
+          } | tee reports/capacity.txt
+
+          python3 - <<'PY' | tee -a reports/capacity.txt
+          import json, urllib.request
+          from urllib.error import HTTPError, URLError
+
+          headers = {"User-Agent": "Unity-capacity-diagnostic/1.0", "Accept": "application/json"}
+          api = "https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&version=6000.3.30f1&platform=LINUX&architecture=X86_64"
+          try:
+              req = urllib.request.Request(api, headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  data = json.load(r)
+              print("API_STATUS=200")
+              print("RESULT_COUNT=", len(data.get("results", [])))
+              for rel in data.get("results", []):
+                  print("RELEASE=", rel.get("version"), "stream=", rel.get("stream"), "changeset=", rel.get("shortRevision"))
+                  for d in rel.get("downloads", []):
+                      print("DOWNLOAD=", json.dumps({k:d.get(k) for k in ("url","type","platform","architecture","downloadSize","installedSize")}, ensure_ascii=False))
+                      for m in d.get("modules") or []:
+                          print("MODULE=", json.dumps(m, ensure_ascii=False))
+          except Exception as e:
+              print("API_ERROR=", type(e).__name__, str(e))
+
+          urls = [
+              "https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorInstaller/Unity-6000.3.30f1.tar.xz",
+              "https://download.unity3d.com/download_unity/2fdaaa454674/LinuxEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.tar.xz",
+              "https://download.unity3d.com/download_unity/2fdaaa454674/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.exe",
+              "https://download.unity3d.com/download_unity/2fdaaa454674/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.3.30f1.pkg",
+          ]
+          for url in urls:
+              try:
+                  req = urllib.request.Request(url, method="HEAD", headers=headers)
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      print("HEAD=", r.status, "bytes=", r.headers.get("Content-Length"), "type=", r.headers.get("Content-Type"), "url=", r.geturl())
+              except Exception as e:
+                  print("HEAD_ERROR=", type(e).__name__, str(e), "url=", url)
+          PY
+
+          {
+            echo
+            echo "=== FINAL DISK ==="
+            df -h /
+            df -B1 --output=size,used,avail,target /
+          } | tee -a reports/capacity.txt
+
+      - name: Upload capacity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-capacity-probe
+          path: reports/capacity.txt
+          retention-days: 1
